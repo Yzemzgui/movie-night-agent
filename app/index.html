@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Movie Night Agent</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 600px; margin: 0 auto; padding: 16px;
+           background: #111; color: #eee; }
+    h1 { font-size: 1.5rem; }
+    textarea { width: 100%; box-sizing: border-box; font-size: 1rem; padding: 10px; border-radius: 8px;
+               border: 1px solid #444; background: #222; color: #eee; }
+    button { width: 100%; margin-top: 8px; padding: 12px; font-size: 1rem; border: 0; border-radius: 8px;
+             background: #e50914; color: white; }
+    button:disabled { opacity: 0.5; }
+    #steps { margin: 16px 0; color: #aaa; font-size: 0.9rem; }
+    pre { white-space: pre-wrap; word-break: break-all; font-size: 0.8rem; }
+    iframe { width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 8px; }
+    footer { margin-top: 32px; color: #666; font-size: 0.8rem; }
+    #answer { white-space: pre-wrap; line-height: 1.5; }
+    a { color: #6cf; }
+  </style>
+</head>
+<body>
+  <h1>🍿 Movie Night Agent</h1>
+  <textarea id="question" rows="3">What is the best rated movie released in 2004?</textarea>
+  <button id="ask" onclick="ask()">Ask</button>
+  <div id="steps"></div>
+  <div id="answer"></div>
+  <footer>Trailers from TMDB</footer>
+  <script>
+    function render(text) {
+      const safe = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      return safe
+        .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)|(https?:\/\/[^\s)]+)/g, (match, label, link, bare) => {
+          const url = link || bare;
+          const video = url.match(/youtube\.com\/watch\?v=([\w-]+)/);
+          if (video) return '<iframe src="https://www.youtube.com/embed/' + video[1] + '" allowfullscreen></iframe>';
+          return '<a href="' + url + '" target="_blank">' + (label || url) + "</a>";
+        })
+        .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+        .replace(/\*([^*\n]+)\*/g, "<i>$1</i>");
+    }
+
+    async function ask() {
+      const button = document.getElementById("ask");
+      const steps = document.getElementById("steps");
+      const answer = document.getElementById("answer");
+      button.disabled = true;
+      button.textContent = "Thinking...";
+      steps.innerHTML = "";
+      answer.innerHTML = "";
+      const res = await fetch("/ask", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question: document.getElementById("question").value }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        for (const step of data.steps) {
+          const details = document.createElement("details");
+          details.innerHTML = "<summary></summary><pre></pre>";
+          details.querySelector("summary").textContent = "🔧 " + step.tool + " " + (step.input.collection || step.input.title || "");
+          details.querySelector("pre").textContent = JSON.stringify(step.input, null, 2);
+          steps.appendChild(details);
+        }
+        answer.innerHTML = render(data.answer);
+      } else {
+        answer.textContent = "Something went wrong (" + res.status + "). Check the Railway logs.";
+      }
+      button.disabled = false;
+      button.textContent = "Ask";
+    }
+  </script>
+</body>
+</html>
